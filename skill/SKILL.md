@@ -5,12 +5,12 @@ description: Set up or troubleshoot claude-share-to-session, which lets the user
 
 # claude-share: iPhone share sheet → running Claude Code session
 
-Repo: https://github.com/SelinCiftciClaude/claude-share-to-session (README has the details).
+Repo: https://github.com/SelinYesilbahce/claude-share-to-session (README has the details).
 
 ## Set up (macOS only)
 
 1. Check prerequisites: `python3 --version` (3.9+), `tmux -V` (if missing: `brew install tmux`).
-2. Get the code: `git clone https://github.com/SelinCiftciClaude/claude-share-to-session ~/claude-share-to-session`
+2. Get the code: `git clone https://github.com/SelinYesilbahce/claude-share-to-session ~/claude-share-to-session`
    (if it exists, `git -C ~/claude-share-to-session pull`).
 3. Run `python3 ~/claude-share-to-session/claude_share.py setup --shortcut-dir ~/Downloads`
    (add `--lang tr` if the user writes in Turkish). This creates a private topic and

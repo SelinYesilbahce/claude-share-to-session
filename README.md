@@ -54,7 +54,7 @@ iPhone Shortcut ──HTTPS──▶ ntfy topic (private, random name) ◀──
 ## Install
 
 ```sh
-git clone https://github.com/<you>/claude-share-to-session ~/claude-share-to-session
+git clone https://github.com/SelinYesilbahce/claude-share-to-session ~/claude-share-to-session
 cd ~/claude-share-to-session
 python3 claude_share.py setup            # add --lang tr for a Turkish Shortcut
 open ~/Downloads/"Send to Claude session.shortcut"   # click "Add Shortcut"
