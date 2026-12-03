@@ -159,7 +159,7 @@ def build_actions(server: str, topic: str, secret: str, lang: dict) -> list[dict
     reply_url = text(f"{inbox}-r-", var("rid"), "/raw?poll=1")
 
     # 1. which sessions are open?
-    h = b.hash(f"{secret}|", var("rid"), "|list|||")
+    h = b.hash(f"{secret}|", var("rid"), "|list|||")  # rid|kind|session|image|text
     b.add("downloadurl", WFURL=text(inbox), WFHTTPMethod="POST", WFHTTPBodyType="JSON",
           WFJSONValues=dictionary([
               ("v", text("1")), ("t", text("list")), ("rid", text(var("rid"))),
@@ -201,7 +201,9 @@ def build_actions(server: str, topic: str, secret: str, lang: dict) -> list[dict
               ("X-Message", text("img-", var("rid"))),
               ("Filename", text(var("rid"), ".jpg")),
           ]))
-    b.text_var("img", "1")
+    # the signed "img" field is the photo's sha256, so the Mac only accepts this exact file
+    ih = b.add("hash", WFHashType="SHA256", WFInput=attach(out(jpg, "Converted Image")))
+    b.text_var("img", out(ih, "Hash"))
     b.text_var("message", var("note"))
     b.else_(g)
     b.text_var("img", "")
@@ -209,8 +211,8 @@ def build_actions(server: str, topic: str, secret: str, lang: dict) -> list[dict
     b.end(g)
 
     # 3. send
-    h2 = b.hash(f"{secret}|", var("rid"), "|send|", var("session"), "|", var("message"), "|",
-                var("img"))
+    h2 = b.hash(f"{secret}|", var("rid"), "|send|", var("session"), "|", var("img"), "|",
+                var("message"))
     b.add("downloadurl", WFURL=text(inbox), WFHTTPMethod="POST", WFHTTPBodyType="JSON",
           WFJSONValues=dictionary([
               ("v", text("1")), ("t", text("send")), ("rid", text(var("rid"))),

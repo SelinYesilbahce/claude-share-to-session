@@ -67,17 +67,26 @@ def save_json(path: Path, data: dict) -> None:
 # --------------------------------------------------------------------------- signing
 
 def signature(secret: str, rid: str, kind: str, session: str, text: str, image: str) -> str:
-    """sha256 over secret|rid|kind|session|text|image.
+    """sha256 over secret|rid|kind|session|image|text.
+
+    Only the last field (free text) may contain "|": rid is alphanumeric, kind is
+    fixed, session names cannot contain "|" and image is a hex digest, so the
+    joined string is unambiguous.
 
     iOS Shortcuts has "Generate Hash" but no HMAC, so the phone hashes the
     secret together with the fields. The secret itself never leaves the
     phone or the Mac, so a reader of the ntfy topic cannot forge messages.
     """
-    raw = "|".join([secret, rid, kind, session, text, image])
+    raw = "|".join([secret, rid, kind, session, image, text])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def verify(cfg: dict, msg: dict) -> bool:
+    if "|" in str(msg.get("s", "")) or str(msg.get("t")) not in ("list", "send"):
+        return False
+    img = str(msg.get("img", ""))
+    if img and not (len(img) == 64 and all(c in "0123456789abcdef" for c in img.lower())):
+        return False
     expected = signature(
         cfg["secret"],
         str(msg.get("rid", "")),
@@ -156,6 +165,25 @@ def http(method: str, url: str, data: bytes | None = None, headers: dict | None 
         return resp.read()
 
 
+MAX_DOWNLOAD = 20 * 1024 * 1024
+
+
+def same_origin(cfg: dict, url: str) -> bool:
+    a, b = urllib.parse.urlparse(cfg["server"]), urllib.parse.urlparse(url)
+    return (a.scheme, a.netloc) == (b.scheme, b.netloc)
+
+
+def download(cfg: dict, url: str, timeout: float = 60) -> bytes:
+    if not same_origin(cfg, url):
+        raise ValueError(f"refusing to fetch from another host: {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read(MAX_DOWNLOAD + 1)
+    if len(data) > MAX_DOWNLOAD:
+        raise ValueError("download too large")
+    return data
+
+
 def reply(cfg: dict, rid: str, text: str) -> None:
     url = f"{cfg['server']}/{cfg['topic']}-r-{rid}"
     try:
@@ -190,7 +218,7 @@ class Relay:
         self.last_id: str | None = state.get("last_id")
         self.seen: dict[str, float] = state.get("seen", {})
         # images uploaded by the shortcut, keyed by "img-<rid>"
-        self.images: dict[str, str] = {}
+        self.images: dict[str, list[str]] = {}
 
     def save(self) -> None:
         cutoff = time.time() - 7 * 86400
@@ -206,12 +234,14 @@ class Relay:
         attachment = event.get("attachment") or {}
 
         if body.startswith("img-") and attachment.get("url"):
-            self.images[body] = attachment["url"]
+            # unsigned on its own: only used if its sha256 matches a signed message
+            if safe_rid(body[4:]) and same_origin(self.cfg, attachment["url"]):
+                self.images.setdefault(body, []).append(attachment["url"])
             return
         if attachment.get("url") and not body.lstrip().startswith("{"):
             # message longer than ntfy's limit arrives as a text attachment
             try:
-                body = http("GET", attachment["url"]).decode("utf-8")
+                body = download(self.cfg, attachment["url"]).decode("utf-8")
             except Exception as exc:  # noqa: BLE001
                 log(f"could not fetch long message: {exc}")
                 return
@@ -252,7 +282,7 @@ class Relay:
         text = str(msg.get("m", "")).strip()
         image_path = ""
         if msg.get("img"):
-            image_path = self.fetch_image(rid)
+            image_path = self.fetch_image(rid, str(msg["img"]).lower())
             if not image_path:
                 reply(self.cfg, rid, "ERR photo did not arrive")
                 return
@@ -270,26 +300,30 @@ class Relay:
         reply(self.cfg, rid, "OK")
         log(f"send {rid} -> {session} ({len(text)} chars{', photo' if image_path else ''})")
 
-    def fetch_image(self, rid: str) -> str:
+    def fetch_image(self, rid: str, digest: str) -> str:
+        """Download the photo whose sha256 the signed message vouches for."""
         key = f"img-{rid}"
         for _ in range(20):  # the photo event may arrive just after the message
             if key in self.images:
                 break
             time.sleep(0.25)
-        url = self.images.pop(key, None)
-        if not url:
-            return ""
-        INBOX_DIR.mkdir(parents=True, exist_ok=True)
-        ext = Path(urllib.parse.urlparse(url).path).suffix.lower()
-        if ext not in {".jpg", ".jpeg", ".png", ".heic", ".gif", ".webp"}:
-            ext = ".jpg"
-        path = INBOX_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{rid}{ext}"
-        try:
-            path.write_bytes(http("GET", url, timeout=60))
-        except Exception as exc:  # noqa: BLE001
-            log(f"photo download failed: {exc}")
-            return ""
-        return str(path)
+        for url in self.images.pop(key, []):
+            try:
+                data = download(self.cfg, url)
+            except Exception as exc:  # noqa: BLE001
+                log(f"photo download failed: {exc}")
+                continue
+            if hashlib.sha256(data).hexdigest() != digest:
+                log(f"photo for {rid} ignored: hash mismatch")
+                continue
+            INBOX_DIR.mkdir(parents=True, exist_ok=True)
+            ext = Path(urllib.parse.urlparse(url).path).suffix.lower()
+            if ext not in {".jpg", ".jpeg", ".png", ".heic", ".gif", ".webp"}:
+                ext = ".jpg"
+            path = INBOX_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{rid}{ext}"
+            path.write_bytes(data)
+            return str(path)
+        return ""
 
     # stream loop -----------------------------------------------------------
     def run(self) -> None:

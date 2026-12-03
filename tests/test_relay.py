@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import claude_share as cs  # noqa: E402
 import shortcut  # noqa: E402
 
+ORIGINAL_DOWNLOAD = cs.download
 CFG = {"server": "https://example.invalid", "topic": "cs-test", "secret": "s3cret"}
 
 
@@ -28,6 +29,7 @@ def event(msg, age=0):
 class RelayTest(unittest.TestCase):
     def setUp(self):
         self.replies, self.pasted = [], []
+        cs.download = ORIGINAL_DOWNLOAD
         cs.reply = lambda cfg, rid, text: self.replies.append((rid, text))
         cs.paste_into = lambda session, text: self.pasted.append((session, text))
         cs.open_sessions = lambda: ["Work", "Other one"]
@@ -62,6 +64,35 @@ class RelayTest(unittest.TestCase):
         self.relay.handle(event(signed(s="Nope")))
         self.assertTrue(self.replies[-1][1].startswith("ERR"))
         self.assertEqual(self.pasted, [])
+
+
+class PhotoTest(RelayTest):
+    def photo_event(self, rid, url):
+        return {"event": "message", "id": "p", "time": time.time(), "message": f"img-{rid}",
+                "attachment": {"url": url}}
+
+    def test_only_signed_photo_is_used(self):
+        import hashlib
+        good, bad = b"real photo", b"attacker photo"
+        files = {"https://example.invalid/file/a.jpg": bad,
+                 "https://example.invalid/file/b.jpg": good}
+        cs.download = lambda cfg, url, timeout=60: files[url]
+        rid = "abc123def"
+        self.relay.handle(self.photo_event(rid, "https://example.invalid/file/a.jpg"))
+        self.relay.handle(self.photo_event(rid, "https://example.invalid/file/b.jpg"))
+        self.relay.handle(self.photo_event(rid, "https://evil.example/x.jpg"))
+        self.relay.handle(event(signed(img=hashlib.sha256(good).hexdigest())))
+        session, text = self.pasted[0]
+        self.assertEqual(Path(text.splitlines()[-1]).read_bytes(), good)
+
+    def test_foreign_host_never_fetched(self):
+        self.assertFalse(cs.same_origin(CFG, "https://evil.example/x"))
+        with self.assertRaises(ValueError):
+            cs.download(CFG, "http://169.254.169.254/latest")
+
+    def test_field_shapes_enforced(self):
+        self.assertFalse(cs.verify(CFG, signed(img="1")))
+        self.assertFalse(cs.verify(CFG, signed(s="a|b")))
 
 
 class ShortcutTest(unittest.TestCase):
