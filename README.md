@@ -1,5 +1,11 @@
 # claude-share-to-session
 
+![macOS](https://img.shields.io/badge/macOS-supported-black?logo=apple)
+![iOS Shortcuts](https://img.shields.io/badge/iOS-Shortcuts-red?logo=shortcuts)
+![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)
+![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
+
 Send links, notes and photos from the **iPhone share sheet** straight into a
 **Claude Code session that is already running on your Mac**, and pick which session.
 
