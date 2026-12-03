@@ -1,5 +1,6 @@
 # claude-share-to-session
 
+[![tests](https://github.com/SelinYesilbahce/claude-share-to-session/actions/workflows/tests.yml/badge.svg)](https://github.com/SelinYesilbahce/claude-share-to-session/actions/workflows/tests.yml)
 ![macOS](https://img.shields.io/badge/macOS-supported-black?logo=apple)
 ![iOS Shortcuts](https://img.shields.io/badge/iOS-Shortcuts-red?logo=shortcuts)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)
