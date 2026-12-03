@@ -115,6 +115,11 @@ Logs: `~/.config/claude-share/relay.log`.
 * **Message arrives but is not submitted**: Claude Code was showing a dialog
   (permission prompt etc.); answer it on the Mac or in Remote Control.
 
+## Contact
+
+Questions, ideas or problems: open an issue, or write to Selin Yeşilbahçe at
+[selinyesilbahce@gmail.com](mailto:selinyesilbahce@gmail.com).
+
 ## License
 
 MIT
